@@ -97,6 +97,10 @@
   details.corrige{margin-top:8px;background:#FAF8F2;border:1px solid var(--line);border-radius:8px;padding:6px 10px;}
   details.corrige summary{cursor:pointer;font-weight:600;font-size:12.5px;color:var(--teal);}
   details.corrige p{margin:6px 0 2px;font-size:13px;}
+  .ms-label{font-size:11.5px;font-weight:700;color:var(--clay);margin:12px 0 4px;}
+  .tableau-box{background:#2F4A3A;color:#F3F0E6;padding:10px 12px;border-radius:6px;font-size:14px;line-height:1.6;white-space:pre-line;margin-top:4px;}
+  .tableau-box p{margin:0;}
+  body.mode-pdf .tableau-box{background:#fff;color:#000;border:2px solid #2F4A3A;}
   .consigne-comp{font-weight:600;font-size:13px;margin:8px 0 0;}
   .note{font-size:12px;color:var(--ink-soft);margin:-4px 0 8px;}
   .doc-figure{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px;margin:4px 0 8px;}
@@ -145,6 +149,11 @@
     body{background:#fff;padding-bottom:0;}
     .view{padding:0;max-width:100%;}
     .card{border:none;padding:8px 0;}
+    h3,h4,.field-label,.lbl,.croquis-legende,.seance-titre{break-after:avoid;}
+    tr,li,.deroul-item,.doc-figure{break-inside:avoid;}
+    table.grid tr:first-child{break-after:avoid;}
+    .ms-label{break-after:avoid;}
+    .tableau-box{background:#fff;color:#000;border:2px solid #2F4A3A;}
   }
 </style>
 </head>
@@ -765,12 +774,20 @@ function renderFicheView(){
   // Situation(s) d'apprentissage + consignes + stratégies
   const c4 = document.createElement('div'); c4.className='card';
   const sitList = f.situations || [{ titre: "Situation d'apprentissage", texte: f.situationProbleme, consignes: f.consignes }];
-  c4.innerHTML = `<h3>${sitList.length > 1 ? "Situations d'apprentissage" : "Situation d'apprentissage"}</h3>`;
+  const avecMiseEnSituation = sitList.some(s=> s.presentation);
+  c4.innerHTML = `<h3>${sitList.length > 1 ? "Situations d'apprentissage" : "Situation d'apprentissage"}${avecMiseEnSituation ? ' — mise en situation' : ''}</h3>`;
+  // Mise en situation : le professeur montre, raconte ou joue la situation (il ne la dicte pas) ; au tableau, seulement l'essentiel
+  const msLabel = t => { const d = document.createElement('div'); d.className='ms-label'; d.textContent = t; c4.appendChild(d); };
   sitList.forEach((sit, k)=>{
     if(sitList.length > 1 || sit.ref){
       const h4 = document.createElement('h4'); h4.className='sit-titre';
       h4.textContent = (sitList.length > 1 ? sit.titre : "Situation d'apprentissage") + (sit.ref ? ' — ' + sit.ref : '');
       c4.appendChild(h4);
+    }
+    if(sit.presentation){
+      msLabel('Comment la présenter');
+      const pr = makeEditable('p', sit.presentation, v=>{ sit.presentation=v; }); pr.classList.add('pre'); pr.style.margin='0'; c4.appendChild(pr);
+      msLabel('La situation (pour le professeur : il la montre, la raconte ou la joue, il ne la dicte pas)');
     }
     const spBox = document.createElement('div'); spBox.className='sp-box pre';
     spBox.appendChild(makeEditable('p', sit.texte, v=>{ sit.texte=v; if(k===0 && !f.situations) f.situationProbleme=v; }));
@@ -786,6 +803,17 @@ function renderFicheView(){
     const consOl = document.createElement('ol'); consOl.className='clean';
     sit.consignes.forEach((d,i)=>{ const li=document.createElement('li'); li.appendChild(makeEditable('span', d, v=>{ sit.consignes[i]=v; })); consOl.appendChild(li); });
     c4.appendChild(consOl);
+    if(sit.auTableau){
+      msLabel('Au tableau (seulement ceci)');
+      const tbx = document.createElement('div'); tbx.className='tableau-box';
+      tbx.appendChild(makeEditable('p', sit.auTableau, v=>{ sit.auTableau=v; })); c4.appendChild(tbx);
+    }
+    if(sit.resolution){
+      const det = document.createElement('details'); det.className='corrige';
+      const sum = document.createElement('summary'); sum.textContent = 'Résolution de la situation (réponses attendues)';
+      const p = makeEditable('p', sit.resolution, v=>{ sit.resolution=v; }); p.classList.add('pre');
+      det.appendChild(sum); det.appendChild(p); c4.appendChild(det);
+    }
   });
   const stratLabel = document.createElement('span'); stratLabel.className='field-label'; stratLabel.style.marginTop='8px'; stratLabel.style.display='block'; stratLabel.textContent='Stratégies pédagogiques';
   c4.appendChild(stratLabel);
@@ -910,24 +938,36 @@ const chargerScript = src => new Promise((ok, ko) => {
   const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = ()=> ko(new Error(src)); document.head.appendChild(s);
 });
 const nomPDF = t => ('HG ' + t).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9 _-]+/g,' ').replace(/\s+/g,' ').trim().slice(0,90) + '.pdf';
-// Endroits où l'on peut couper un bloc trop long pour une page. « bons » : bas d'un paragraphe, d'une ligne de tableau,
-// d'un cadre ; « lignes » : entre deux lignes d'un long texte. Jamais à travers une ligne de texte, une carte ou une image
-// (dans un tableau, toutes les cases de la ligne doivent être entre deux lignes), jamais juste après un titre ou une étiquette.
-function pointsDeCoupe(bloc){
-  const haut = bloc.getBoundingClientRect().top, y = v => Math.round(v - haut);
-  const obstacles = [], bons = new Set(), lignes = new Set();
-  bloc.querySelectorAll('img,svg,canvas').forEach(e=>{ const r = e.getBoundingClientRect(); obstacles.push([y(r.top), y(r.bottom)]); });
-  const w = document.createTreeWalker(bloc, NodeFilter.SHOW_TEXT), rg = document.createRange();
+// Endroits où l'on peut couper un cadre trop long pour une page. « bons » : bas d'un paragraphe, d'une ligne de tableau,
+// d'un cadre ; « lignes » : entre deux lignes d'un long texte. Jamais à travers une ligne de texte, une image ou une carte ;
+// jamais dans une ligne de tableau, un élément de liste ou un groupe à garder entier (sauf s'il dépasse une demi-page) ;
+// jamais entre un titre et les deux premières lignes de ce qui le suit, ni entre une image et sa légende.
+// « entetes » : en-têtes des tableaux, répétés en haut de la page suivante quand un tableau est coupé.
+const PDF_TITRES='h3,h4,thead,summary,.field-label,.lbl,.deroul-item > div:first-child,.croquis-legende,.seance-titre,.ms-label';
+const PDF_INSECABLES='tr,li,.deroul-item,.doc-figure,.croquis-trace';
+const PDF_AVEC_PRECEDENT='.credit';
+function pointsDeCoupe(bloc, demiPage){
+  const haut=bloc.getBoundingClientRect().top, y=v=>Math.round(v-haut), R=e=>e.getBoundingClientRect();
+  const horsSvg=e=>!(e.parentElement && e.parentElement.closest('svg'));
+  const obstacles=[], bons=new Set(), lignes=new Set();
+  bloc.querySelectorAll('img,svg,canvas').forEach(e=>{ if(horsSvg(e)){ const r=R(e); obstacles.push([y(r.top), y(r.bottom)]); } });
+  const w=document.createTreeWalker(bloc, NodeFilter.SHOW_TEXT), rg=document.createRange();
   while(w.nextNode()){
     if(!w.currentNode.textContent.trim() || w.currentNode.parentElement.closest('svg')) continue;
     rg.selectNodeContents(w.currentNode);
-    for(const r of rg.getClientRects()){ obstacles.push([y(r.top), y(r.bottom)]); lignes.add(y(r.bottom) + 1); }
+    for(const r of rg.getClientRects()){ obstacles.push([y(r.top), y(r.bottom)]); lignes.add(y(r.bottom)+1); }
   }
-  bloc.querySelectorAll('tr,p,li,div,table,img,details,ul,ol').forEach(e=>{ if(!e.closest('svg')) bons.add(y(e.getBoundingClientRect().bottom)); });
-  const titres = [...bloc.querySelectorAll('h3,h4,thead,summary,.field-label,.lbl,.deroul-item > div:first-child')].map(e=> y(e.getBoundingClientRect().bottom));
-  const libre = c => !obstacles.some(([a,b])=> a + 1 < c && c < b - 1) && !titres.some(b=> Math.abs(c - b) <= 2);
-  const trier = s => [...s].filter(libre).sort((a,b)=>a-b);
-  return { bons: trier(bons), lignes: trier(lignes) };
+  bloc.querySelectorAll(PDF_INSECABLES).forEach(e=>{ const r=R(e); if(r.height<demiPage) obstacles.push([y(r.top), y(r.bottom)]); });
+  bloc.querySelectorAll(PDF_AVEC_PRECEDENT).forEach(e=>{ const p=e.previousElementSibling; if(p) obstacles.push([y(R(p).top), y(R(e).bottom)]); });
+  bloc.querySelectorAll('tr,p,li,div,table,img,details,ul,ol').forEach(e=>{ if(horsSvg(e)) bons.add(y(R(e).bottom)); });
+  const titres=[...bloc.querySelectorAll(PDF_TITRES)].map(e=>{ const r=R(e); return [y(r.top), y(r.bottom)+34]; });
+  const libre=c=>!obstacles.some(([a,b])=>a+1<c && c<b-1) && !titres.some(([a,b])=>a-2<c && c<b);
+  const trier=s=>[...s].filter(libre).sort((a,b)=>a-b);
+  const entetes=[...bloc.querySelectorAll('table')].map(t=>{
+    const r0=t.rows[0], h=t.tHead || (r0 && r0.querySelector('th') && !r0.querySelector('td') ? r0 : null);
+    return h ? {haut:y(R(h).top), bas:y(R(h).bottom), fin:y(R(t).bottom)} : null;
+  }).filter(Boolean);
+  return {bons:trier(bons), lignes:trier(lignes), entetes};
 }
 async function telechargerPDF(){
   const vue = document.getElementById('viewFiche');
@@ -944,40 +984,58 @@ async function telechargerPDF(){
     const pdf = new window.jspdf.jsPDF({ unit:'mm', format:'a4', compress:true });
     const M = 12, L = 210 - 2*M, BAS = 297 - M - 6;   // marges, largeur utile, bas de la zone imprimable (mm)
     let y = M;
-    for(const bloc of [...vue.children].filter(b=> b.offsetHeight > 0 && getComputedStyle(b).display !== 'none')){
-      const total = bloc.offsetHeight, mmParPx = L / bloc.offsetWidth;
-      const coupes = pointsDeCoupe(bloc);
-      const canvas = await html2canvas(bloc, { scale: 1.6, backgroundColor: '#ffffff', useCORS: true, logging: false });
-      const k = canvas.height / total;
-      let debut = 0;
-      while(debut < total - 1){
-        const place = (BAS - y) / mmParPx, reste = total - debut, tiers = (BAS - M) / mmParPx / 3;
-        // Un bloc qui ne tient plus sur la fin de la page va à la page suivante s'il est petit (moins d'un tiers de page)
+    const PAD=1.5;   // mm : bande qui referme le bord d'un cadre coupé (bas du morceau, haut de la suite)
+    for(const bloc of [...vue.children].filter(b=>b.offsetHeight>0 && getComputedStyle(b).display!=='none')){
+      const total=bloc.offsetHeight, mmParPx=L/bloc.offsetWidth, pagePx=(BAS-M)/mmParPx;
+      const st=getComputedStyle(bloc), ep=parseFloat(st.borderLeftWidth)||0;
+      const bord=ep>0 && st.borderLeftStyle!=='none' ? (st.borderLeftColor.match(/\d+/g)||[0,0,0]).slice(0,3).map(Number) : null;
+      const coupes=pointsDeCoupe(bloc, pagePx/2);
+      const canvas=await html2canvas(bloc, {scale:1.6, backgroundColor:'#ffffff', useCORS:true, logging:false});
+      const k=canvas.height/total;
+      let debut=0;
+      while(debut<total-1){
+        // Suite d'un tableau coupé : son en-tête est répété en haut du morceau
+        const ent=debut>0 ? coupes.entetes.find(e=>e.bas<debut && debut<e.fin-3) : null, hEnt=ent ? ent.bas-ent.haut : 0;
+        const padH=debut>0 && bord ? PAD : 0, padB=bord ? PAD/mmParPx : 0;
+        const dispo=(BAS-y-padH)/mmParPx-hEnt, reste=total-debut, tiers=pagePx/3;
+        // Un cadre qui ne tient plus sur la fin de la page va à la page suivante s'il est petit (moins d'un tiers de page)
         // ou s'il reste moins d'un tiers de page ; sinon il commence ici et se coupe à un endroit propre
-        if(debut === 0 && reste > place && y > M + 1 && (reste <= tiers || place < tiers)){ pdf.addPage(); y = M; continue; }
-        let fin = total;
-        if(reste > place){
-          const dans = (a, lim) => Math.max(0, ...a.filter(c=> c > debut + 30 && c <= debut + lim));
-          fin = dans(coupes.bons, place);
+        if(debut===0 && reste>dispo && y>M+1 && (reste<=tiers || dispo<tiers)){ pdf.addPage(); y=M; continue; }
+        let fin=total;
+        if(reste>dispo){
+          const place=dispo-padB, dans=(a,lim)=>Math.max(0, ...a.filter(c=>c>debut+30 && c<=debut+lim));
+          fin=dans(coupes.bons, place);
           // Pas de bonne coupure dans le dernier quart de la place : on coupe entre deux lignes de texte
-          if(fin < debut + place * 0.75) fin = Math.max(fin, dans(coupes.lignes, place));
-          // Si la fin du bloc (ou une coupure bien plus loin, après une carte) ne dépasse la place que de 8 % au plus,
+          if(fin<debut+place*0.75) fin=Math.max(fin, dans(coupes.lignes, place));
+          // Si la fin du cadre (ou une coupure bien plus loin, après une image) ne dépasse la place que de 8 % au plus,
           // on réduit un peu le morceau plutôt que de laisser quelques lignes seules sur une page
-          if(reste <= place * 1.08) fin = total;
-          else { const loin = dans(coupes.bons, place * 1.08); if(loin > debut + place && loin - debut > (fin - debut) * 1.3) fin = loin; }
-          if(!fin){ if(y > M + 1){ pdf.addPage(); y = M; continue; } fin = debut + place; }
+          if(reste<=dispo*1.08) fin=total;
+          else { const loin=dans(coupes.bons, place*1.08); if(loin>debut+place && loin-debut>(fin-debut)*1.3) fin=loin; }
+          // Rien à couper dans la place (grande carte, grande image) alors que la page est encore à moitié vide :
+          // on réduit le morceau jusqu'à 15 % plutôt que de laisser une demi-page blanche
+          if(!fin && place>pagePx*0.45) fin=dans(coupes.bons.concat(coupes.lignes), place*1.15);
+          if(!fin){ if(y>M+1){ pdf.addPage(); y=M; continue; } fin=debut+place; }
         }
-        const pose = Math.min(fin - debut, place), r = pose / (fin - debut);   // r < 1 : morceau légèrement réduit (centré)
-        const morceau = document.createElement('canvas');
-        morceau.width = canvas.width; morceau.height = Math.max(1, Math.round((fin - debut) * k));
-        morceau.getContext('2d').drawImage(canvas, 0, Math.round(debut * k), canvas.width, morceau.height, 0, 0, canvas.width, morceau.height);
-        pdf.addImage(morceau.toDataURL('image/jpeg', 0.8), 'JPEG', M + L * (1 - r) / 2, y, L * r, pose * mmParPx);
-        y += pose * mmParPx + 3;
-        debut = fin;
-        if(debut < total - 1){ pdf.addPage(); y = M; }
-        morceau.width = 0;
+        const coupe=fin<total, h=hEnt+fin-debut, r=Math.min(1, (dispo+hEnt-(coupe?padB:0))/h);   // r < 1 : morceau légèrement réduit (centré)
+        const morceau=document.createElement('canvas'), ctx=morceau.getContext('2d');
+        morceau.width=canvas.width; morceau.height=Math.max(1, Math.round(h*k));
+        if(hEnt) ctx.drawImage(canvas, 0, Math.round(ent.haut*k), canvas.width, Math.round(hEnt*k), 0, 0, canvas.width, Math.round(hEnt*k));
+        ctx.drawImage(canvas, 0, Math.round(debut*k), canvas.width, Math.round((fin-debut)*k), 0, Math.round(hEnt*k), canvas.width, Math.round((fin-debut)*k));
+        const x0=M+L*(1-r)/2, lw=L*r, hImg=h*r*mmParPx, yImg=y+padH;
+        pdf.addImage(morceau.toDataURL('image/jpeg', 0.8), 'JPEG', x0, yImg, lw, hImg);
+        // Cadre coupé : on referme son bord en bas du morceau et on le rouvre en haut de la suite
+        if(bord){
+          const e=Math.max(0.2, ep*mmParPx*r), g=x0+e/2, d=x0+lw-e/2;
+          pdf.setDrawColor(bord[0], bord[1], bord[2]); pdf.setLineWidth(e);
+          if(padH){ pdf.line(g, y+e/2, d, y+e/2); pdf.line(g, y, g, yImg+0.3); pdf.line(d, y, d, yImg+0.3); }
+          if(coupe){ const b=yImg+hImg+PAD; pdf.line(g, yImg+hImg-0.3, g, b); pdf.line(d, yImg+hImg-0.3, d, b); pdf.line(g, b-e/2, d, b-e/2); }
+        }
+        y=yImg+hImg+(coupe && bord ? PAD : 0)+3;
+        debut=fin;
+        if(debut<total-1){ pdf.addPage(); y=M; }
+        morceau.width=0;
       }
-      canvas.width = 0;
+      canvas.width=0;
     }
     const n = pdf.getNumberOfPages();
     for(let i = 1; i <= n; i++){ pdf.setPage(i); pdf.setFontSize(8); pdf.setTextColor(120); pdf.text('Page ' + i + ' / ' + n, 210 - M, 297 - 6, { align:'right' }); }
