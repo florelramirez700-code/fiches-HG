@@ -11,19 +11,39 @@ const BANQUES_EPREUVES = {
   '4e': typeof EPREUVES_4E !== 'undefined' ? EPREUVES_4E : null,
   '3e': typeof EPREUVES_3E !== 'undefined' ? EPREUVES_3E : null
 };
+// Situations sur DEUX leçons d'un même thème et d'une même matière (demande de l'enseignante, 04/12/2026 : dans les vraies
+// épreuves, une situation fait parfois appel à deux leçons). Mêmes champs que les autres situations, plus lecons: ['g2', 'g3'].
+// Tirées seulement en composition, une fois sur deux, quand les deux leçons sont cochées.
+const DEUX_LECONS = {
+  '6e': typeof DEUX_LECONS_6E !== 'undefined' ? DEUX_LECONS_6E : [],
+  '5e': typeof DEUX_LECONS_5E !== 'undefined' ? DEUX_LECONS_5E : [],
+  '4e': typeof DEUX_LECONS_4E !== 'undefined' ? DEUX_LECONS_4E : [],
+  '3e': typeof DEUX_LECONS_3E !== 'undefined' ? DEUX_LECONS_3E : []
+};
 // Leçons de chaque trimestre, d'après la progression annuelle des guides d'exécution 2024 (mois indiqués par le guide ;
 // 1er trimestre = septembre-décembre, 2e = janvier-mars). La composition du 3e trimestre porte sur toute l'année
 // (demande de l'enseignante) : 'tout' = toutes les leçons du niveau. La composition du 2e trimestre mélange un peu :
 // situations et partie B sur les leçons du 2e trimestre, questions de cours (partie C) sur le 1er et le 2e trimestre.
 const TRIMESTRES = {
   '6e': { '1er': ['g1', 'g2', 'g3', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'], '2e': ['g4', 'g5', 'g6', 'g7', 'h7', 'h8', 'h9'], '3e': 'tout' },
-  // 5e : GEO_5e__version_finale.pdf p. 5, Histoire_5ème REVU_VF.pdf p. 28
-  '5e': { '1er': ['g5_1', 'g5_2', 'g5_3', 'g5_4', 'h5_1', 'h5_2', 'h5_3', 'h5_4'], '2e': ['g5_5', 'g5_6', 'g5_7', 'g5_8', 'h5_5', 'h5_6', 'h5_7'], '3e': 'tout' },
+  // 5e : GEO_5e__version_finale.pdf p. 5 (4 leçons de géographie au 1er trimestre, 4 au 2e), Histoire_5ème REVU_VF.pdf p. 28.
+  // La géographie suit l'ordre de l'appli, qui commence par la région de l'élève (réglage « Région du collège (DRE) »,
+  // appliquerRegion dans index.html) : les 4 premières leçons au 1er trimestre, les 4 suivantes au 2e. Pour la région Maritime :
+  // Maritime + Savanes au 1er trimestre (l'ancienne liste fixe g5_1 à g5_4 oubliait la Maritime, enseignée en premier).
+  get '5e'(){ const g = LEVELS['5e'].geo.themes.flatMap(t => t.ids);
+    return { '1er': g.slice(0, 4).concat(['h5_1', 'h5_2', 'h5_3', 'h5_4']), '2e': g.slice(4, 8).concat(['h5_5', 'h5_6', 'h5_7']), '3e': 'tout' }; },
   // 4e : GEO_4e__version_finale.pdf p. 5, Histoire_4eREVU_VF (1).pdf p. 4 (g4_7, commencée en mars, compte au 2e trimestre)
   '4e': { '1er': ['g4_1', 'g4_2', 'g4_3', 'h4_1', 'h4_2', 'h4_3', 'h4_4', 'h4_5'], '2e': ['g4_4', 'g4_5', 'g4_6', 'g4_7', 'h4_6', 'h4_7', 'h4_8', 'h4_9'], '3e': 'tout' },
   // 3e : GEO_3e__version_finale.pdf p. 5-6, PROGRAMME HIST 3è 2024.pdf p. 4-5 (g3_11 et h3_11, commencées en mars, comptent au 2e trimestre)
   '3e': { '1er': ['g3_1', 'g3_2', 'g3_3', 'g3_4', 'g3_5', 'g3_6', 'h3_1', 'h3_2', 'h3_3', 'h3_4', 'h3_5', 'h3_6', 'h3_7'], '2e': ['g3_7', 'g3_8', 'g3_9', 'g3_10', 'g3_11', 'h3_8', 'h3_9', 'h3_10', 'h3_11'], '3e': 'tout' }
 };
+// Types d'épreuve. « Examen blanc » (3e seulement, demande de l'enseignante du 06/12/2026) : comme le BEPC
+// (BEPC ECM 2024-2025, HG 2026) : 2 h, toute l'année, mêmes parties A, B, C ; situations sur plusieurs leçons comme en composition.
+const estCompoOuBlanc = t => t === 'compo' || t === 'blanc';
+const NOMS_TRIM = { '1er': 'PREMIER', '2e': 'DEUXIÈME', '3e': 'TROISIÈME' };
+const titreType = o => o.type === 'blanc' ? 'EXAMEN BLANC (BEPC BLANC)' : o.type === 'compo' ? 'COMPOSITION DU ' + (NOMS_TRIM[o.trimestre] || '') + ' TRIMESTRE' : 'DEVOIR SURVEILLÉ';
+const courtType = o => o.type === 'blanc' ? 'Examen blanc' : o.type === 'compo' ? 'Composition ' + o.trimestre + ' trimestre' : 'DST';
+const libelleType = o => o.type === 'blanc' ? 'Examen blanc (BEPC blanc)' : o.type === 'compo' ? 'Composition du ' + o.trimestre + ' trimestre' : 'Devoir surveillé';
 const LS_EPREUVES = 'ftg_epreuves'; // leçons cochées et options, par niveau (commodité sur cet appareil seulement)
 const ep = { level: '6e', choix: {}, epreuve: null };
 
@@ -79,14 +99,33 @@ const consignesDe = A => A.consignes || [A.consigne];
 const productionsDe = A => A.prods || [A];
 // Documents d'une situation : docs [Document 1, Document 2] (un par consigne quand il y a deux consignes), ou un seul doc
 const documentsDe = A => A.docs || (A.doc ? [A.doc] : []);
-function tirerSituation(lecons, B, uneConsigne){
-  const pool = lecons.flatMap(id => (B[id].sit || []).map(s => ({ id, s })));
-  const simples = uneConsigne ? pool.filter(o => !o.s.consignes) : [];
-  return pool.length ? unAuHasard(simples.length ? simples : pool) : null;
+// Situations à deux leçons (ou plus, situations « bilan ») : en composition seulement, si toutes leurs leçons sont parmi celles de la partie A ;
+// tirées 3 fois sur 4 quand il y en a (dans les vraies compositions, la situation mêle presque toujours plusieurs leçons)
+// situations réservées à une région (textes-region.js : regions, regionsExclues), d'après le réglage « Région du collège (DRE) »
+const pourLaRegion = s => typeof situationPourRegion !== 'function' || situationPourRegion(s);
+const situationsDeuxLecons = (lv, lecons) => !estCompoOuBlanc(choixNiveau(lv).type) ? []
+  : (DEUX_LECONS[lv] || []).filter(s => s.lecons.every(id => lecons.includes(id)) && pourLaRegion(s)).map(s => ({ id: s.lecons.join('+'), s }));
+function tirerSituation(lecons, B, uneConsigne, lv){
+  const simples = p => { const u = uneConsigne ? p.filter(o => !o.s.consignes) : []; return u.length ? u : p; };
+  // avec deux situations (une consigne chacune), une situation sur deux leçons n'est prise que si elle n'a qu'une consigne
+  // (en 4e, elles en ont toutes deux : on tire alors dans la réserve leçon par leçon, sauf s'il n'y a rien d'autre)
+  const pool = simples(lecons.flatMap(id => (B[id].sit || []).filter(pourLaRegion).map(s => ({ id, s })))), tous = situationsDeuxLecons(lv, lecons);
+  const deux = uneConsigne ? tous.filter(o => !o.s.consignes) : tous;
+  const choix = deux.length && (!pool.length || Math.random() < 0.75) ? deux : pool.length ? pool : tous;
+  return choix.length ? unAuHasard(choix) : null;
 }
 function tirerPartieA(e, B){
   const deux = e.plan.sit.length === 2;
-  return e.plan.sit.map(m => { const t = tirerSituation(leconsDe(e, m), B, deux); return t && Object.assign(t, { mat: m, pts: deux ? 4 : 8 }); }).filter(Boolean);
+  return e.plan.sit.map(m => { const t = tirerSituation(leconsDe(e, m), B, deux, e.lv); return t && Object.assign(t, { mat: m, pts: deux ? 4 : 8 }); }).filter(Boolean);
+}
+// « a, b et c »
+const enumere = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1] : l.join('');
+// Situations de l'épreuve qui portent sur deux leçons ou plus (pour la note sous le sujet), sinon null
+function leconsDesSituations(e){
+  const S = (e.A || []).filter(a => a.s && a.s.lecons);
+  if(!S.length) return null;
+  const l = S.map(a => enumere(a.s.lecons.map(id => '« ' + (ALL_FICHES[id] ? ALL_FICHES[id].leconTitre : id) + ' »')));
+  return (S.length > 1 ? 'Situations sur plusieurs leçons : ' : S[0].s.lecons.length > 2 ? 'Situation sur plusieurs leçons : ' : 'Situation sur deux leçons : ') + l.join(' ; ');
 }
 // Exercices possibles de la partie B (chacun sur 2 pts : 4 réponses à 0,5 pt)
 function exercicesPossibles(lecons, B){
@@ -170,11 +209,11 @@ const CONSIGNES_B = {
 };
 function enteteEpreuve(e, corrige){
   const s = state.settings, o = choixNiveau(e.lv);
-  const nom = o.type === 'compo' ? 'COMPOSITION DU ' + ({ '1er': 'PREMIER', '2e': 'DEUXIÈME', '3e': 'TROISIÈME' }[o.trimestre] || '') + ' TRIMESTRE' : 'DEVOIR SURVEILLÉ';
+  const nom = titreType(o);
   const b = [];
   if(s.etablissement) b.push({ k: 'p', txt: s.etablissement, b: true });
-  b.push({ k: 'titre', txt: (corrige ? 'CORRIGÉ TYPE ' + (o.type === 'compo' ? 'DE LA ' : 'DU ') : '') + nom + ' D\'HISTOIRE-GÉOGRAPHIE' });
-  b.push({ k: 'centre', txt: 'Classe : ' + classeDe(e.lv) + '          Année scolaire : ' + (s.annee || '') + '          Durée : ' + (o.duree || '') });
+  b.push({ k: 'titre', txt: (corrige ? 'CORRIGÉ TYPE ' + (o.type === 'dst' ? 'DU ' : o.type === 'blanc' ? 'DE L\'' : 'DE LA ') : '') + nom + ' D\'HISTOIRE-GÉOGRAPHIE' });
+  b.push({ k: 'centre', txt: 'Classe : ' + classeDe(e.lv) + '          Année scolaire : ' + (s.annee || '') + '          Durée : ' + (o.duree || '') + (o.coef ? '          Coefficient : ' + o.coef : '') });
   return b;
 }
 function exerciceB(x, n, corrige){
@@ -217,13 +256,30 @@ function exerciceB(x, n, corrige){
 // Une situation : partie A sur 8 pts (grille 2/2/2/2 ; avec deux consignes, 1/1/1/1 par consigne, comme les compositions
 // régionales de 4e). Deux situations (BEPC) : 4 pts chacune (grille 1,5/1/1/0,5 ; si une situation à deux consignes
 // est tirée faute d'autre, 0,75/0,5/0,5/0,25 par consigne).
+// Barème au choix du professeur (demande de l'enseignante du 06/12/2026 : « ça dépend de comment chaque prof veut noter ») :
+// proportions Pertinence / Correction / Cohérence / Perfectionnement pour une consigne de 4 pts, ramenées aux points de la consigne
+// (8 pts : une situation à une consigne ; 4 pts : deux consignes ou deux situations ; 2 pts : deux situations à deux consignes).
+// « auto » = l'habitude : points égaux avec une situation (2/2/2/2), BEPC avec deux (1,5/1/1/0,5).
+const BAREMES = { egal: [1, 1, 1, 1], bepc: [1.5, 1, 1, 0.5], c125: [1.25, 1.25, 1, 0.5] };
+const quartInf = x => Math.floor(x * 4 + 1e-9) / 4;
+function baremeCriteres(e, A){
+  const o = choixNiveau(e.lv), parConsigne = 8 / e.A.length / consignesDe(A).length, habituel = e.A.length === 2 ? 'bepc' : 'egal';
+  const echelle = cle => BAREMES[cle].map(x => x * parConsigne / 4);
+  let v = echelle(BAREMES[o.bareme] ? o.bareme : habituel);
+  // pas de fraction plus petite que le quart de point, et au moins 0,25 pt sur chaque ligne de la grille de correction : sinon, barème habituel
+  if(baremeDetail(v).some(x => x < 0.25 - 1e-9 || Math.abs(x * 4 - Math.round(x * 4)) > 1e-9)) v = echelle(habituel);
+  return { v, total: parConsigne };
+}
+// les 7 lignes de la grille de correction : pertinence (support, consigne, justesse), correction (2 lignes), cohérence, perfectionnement
+function baremeDetail(v){ const [P, C, Co, Pf] = v, q = Math.max(0.25, quartInf(P / 4)), c1 = Math.max(0.25, quartInf(C / 2)); return [q, q, P - 2 * q, c1, C - c1, Co, Pf]; }
 const titreSituation = (e, i) => e.A.length === 2 ? 'Situation d\'évaluation ' + (i + 1) + ' (4 pts)' : null;
 function grilleNotation(e, A){
   const ent = ['', 'Pertinence', 'Correction', 'Cohérence', 'Perfectionnement', 'Total'], c = consignesDe(A);
-  if(c.length === 2) return { k: 'table', entetes: ent, lignes: c.map((x, i) => ['Consigne ' + (i + 1)].concat(e.A.length === 2 ? ['0,75 pt', '0,5 pt', '0,5 pt', '0,25 pt', '2 pts'] : ['1 pt', '1 pt', '1 pt', '1 pt', '4 pts'])) };
+  const { v, total } = baremeCriteres(e, A), ligne = v.map(pts).concat(pts(total));
+  if(c.length === 2) return { k: 'table', entetes: ent, lignes: c.map((x, i) => ['Consigne ' + (i + 1)].concat(ligne)) };
   return e.A.length === 2
-    ? { k: 'table', entetes: ent.slice(1), lignes: [['1,5 pt', '1 pt', '1 pt', '0,5 pt', '4 pts']] }
-    : { k: 'table', entetes: ent, lignes: [['Consigne', '2 pts', '2 pts', '2 pts', '2 pts', '8 pts']] };
+    ? { k: 'table', entetes: ent.slice(1), lignes: [ligne] }
+    : { k: 'table', entetes: ent, lignes: [['Consigne'].concat(ligne)] };
 }
 function blocsSujet(e){
   const b = enteteEpreuve(e, false);
@@ -253,8 +309,7 @@ function blocsCorrige(e){
     const c = consignesDe(A), P = productionsDe(A), deux = c.length === 2;
     // barème de la grille de correction (par consigne) : sur 8 pts, ou sur 4 pts quand il y a deux situations ;
     // deux consignes : 4 pts par consigne (2 pts avec deux situations)
-    const g = deux ? (e.A.length === 2 ? ['0,25 pt', '0,25 pt', '0,25 pt', '0,25 pt', '0,25 pt', '0,5 pt', '0,25 pt', '2 pts'] : ['0,25 pt', '0,25 pt', '0,5 pt', '0,5 pt', '0,5 pt', '1 pt', '1 pt', '4 pts'])
-      : e.A.length === 2 ? ['0,25 pt', '0,25 pt', '1 pt', '0,5 pt', '0,5 pt', '1 pt', '0,5 pt', '4 pts'] : ['0,5 pt', '0,5 pt', '1 pt', '1 pt', '1 pt', '2 pts', '2 pts', '8 pts'];
+    const bc = baremeCriteres(e, A), g = baremeDetail(bc.v).map(pts).concat(pts(bc.total)); // barème choisi par le professeur
     if(titreSituation(e, i)) b.push({ k: 'p', txt: titreSituation(e, i), b: true, u: true });
     // même présentation que les corrigés des intégrations : introduction qui reprend la situation, développement
     // ouvert par une formule d'adresse et mené avec des connecteurs, conclusion « En définitive… » ; une production par consigne
@@ -340,7 +395,7 @@ function blocsDocx(blocs, imgs = {}){
   });
   return out;
 }
-const nomWord = (e, quoi) => ('HG ' + e.lv + ' ' + (choixNiveau(e.lv).type === 'compo' ? 'Composition ' + choixNiveau(e.lv).trimestre + ' trimestre' : 'DST') + ' - ' + quoi).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 _-]+/g, ' ').replace(/\s+/g, ' ').trim() + '.docx';
+const nomWord = (e, quoi) => ('HG ' + e.lv + ' ' + courtType(choixNiveau(e.lv)) + ' - ' + quoi).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 _-]+/g, ' ').replace(/\s+/g, ' ').trim() + '.docx';
 async function telechargerWord(quoi){
   const e = ep.epreuve; if(!e) return;
   try{
@@ -379,10 +434,14 @@ function renderEpreuves(){
     });
   });
   h += `</div><div class="card"><h3>2. L'épreuve</h3>
-    <label class="field-label">Type</label><select id="epType" class="ep-select"><option value="dst" ${ch.type === 'dst' ? 'selected' : ''}>Devoir surveillé</option><option value="compo" ${ch.type === 'compo' ? 'selected' : ''}>Composition</option></select>
+    <label class="field-label">Type</label><select id="epType" class="ep-select"><option value="dst" ${ch.type === 'dst' ? 'selected' : ''}>Devoir surveillé</option><option value="compo" ${ch.type === 'compo' ? 'selected' : ''}>Composition</option>${lv === '3e' ? `<option value="blanc" ${ch.type === 'blanc' ? 'selected' : ''}>Examen blanc (BEPC blanc)</option>` : ''}</select>
+    ${ch.type === 'blanc' ? '<p class="note">Examen blanc : comme au BEPC, 2 h et toutes les leçons de l\'année (décoche celles qui ne sont pas encore faites), deux situations (histoire et géographie). Les situations peuvent mêler plusieurs leçons, comme en composition.</p>' : ''}
     <div id="epTrim" style="${ch.type === 'compo' ? '' : 'display:none'}"><label class="field-label">Trimestre</label><select id="epTrimestre" class="ep-select">${['1er', '2e', '3e'].map(t => `<option ${ch.trimestre === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <label class="field-label">Partie A</label><select id="epSit" class="ep-select"><option value="1" ${ch.situations === 2 ? '' : 'selected'}>Une situation (8 pts)</option><option value="2" ${ch.situations === 2 ? 'selected' : ''}>Deux situations, une en histoire et une en géographie (4 pts chacune)</option></select>
     <label class="field-label">Durée</label><input id="epDuree" class="ep-select" value="${hx(ch.duree)}">
+    <label class="field-label">Barème de la situation (pertinence / correction / cohérence / perfectionnement)</label><select id="epBareme" class="ep-select">${[['auto', 'Habituel : 2/2/2/2 sur 8 pts ; 1,5/1/1/0,5 avec deux situations'], ['egal', 'Points égaux : 2/2/2/2 sur 8 pts ; 1/1/1/1 sur 4 pts'], ['bepc', 'Comme au BEPC : 3/2/2/1 sur 8 pts ; 1,5/1/1/0,5 sur 4 pts'], ['c125', '2,5/2,5/2/1 sur 8 pts ; 1,25/1,25/1/0,5 sur 4 pts']].map(([v, t]) => `<option value="${v}" ${(ch.bareme || 'auto') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    <p class="note">Avec deux consignes, chaque consigne a la moitié des points de la situation. La grille de notation du sujet et la grille de correction suivent ce choix.</p>
+    <label class="field-label">Coefficient (facultatif)</label><input id="epCoef" class="ep-select" value="${hx(ch.coef || '')}" placeholder="ex. 2">
     <p class="note" style="margin-top:8px">Classe, année scolaire et établissement : ceux des Réglages (${hx(classeDe(lv))}, ${hx(state.settings.annee || 'année non réglée')}).</p>
     <div class="actions" style="margin:10px 0 0"><button class="btn btn-primary" id="epGenerer">${ep.epreuve ? 'Autre tirage' : 'Générer l\'épreuve'}</button></div></div>`;
   const e = ep.epreuve;
@@ -394,7 +453,7 @@ function renderEpreuves(){
     if(totalB < 6) alertes.push('partie B incomplète (' + totalB + ' pts) : coche plus de leçons');
     if(Math.abs(totalC - 6) > 1e-9) alertes.push('partie C incomplète : coche plus de leçons');
     h += `<div class="card"><h3>3. Sujet</h3>${alertes.length ? `<p class="note" style="color:var(--clay)">⚠ ${alertes.join(' ; ')}.</p>` : ''}
-      <p class="note">Répartition : géographie ${pts(r.geo)}, histoire ${pts(r.hist)}.${e.recentes ? ' Situation(s) et partie B sur les leçons du 2e trimestre ; questions de cours sur toutes les leçons cochées.' : ''}</p>
+      <p class="note">Répartition : géographie ${pts(r.geo)}, histoire ${pts(r.hist)}.${e.recentes ? ' Situation(s) et partie B sur les leçons du 2e trimestre ; questions de cours sur toutes les leçons cochées.' : ''}${leconsDesSituations(e) ? ' ' + hx(leconsDesSituations(e)) + '.' : ''}</p>
       <div class="actions"><button class="btn btn-primary" data-word="Sujet">⬇ Sujet (Word)</button><button class="btn btn-primary" data-word="Corrige">⬇ Corrigé type (Word)</button></div>
       <div class="actions"><button class="btn btn-ghost" data-re="A">↻ ${e.A.length === 2 ? 'Autres situations' : 'Autre situation'}</button><button class="btn btn-ghost" data-re="B">↻ Autre partie B</button><button class="btn btn-ghost" data-re="C">↻ Autre partie C</button></div>
       <div class="ep-feuille">${blocsHTML(blocsSujet(e))}</div>
@@ -411,12 +470,51 @@ function renderEpreuves(){
     ch.lecons = (t === 'tout' ? Object.values(LEVELS[lv]).flatMap(m => m.themes.flatMap(x => x.ids)) : ch.type === 'compo' && b.dataset.trim === '2e' ? T['1er'].concat(t) : t).filter(id => B[id]); ch.trimestre = b.dataset.trim; garderChoixEpreuves(); renderEpreuves(); });
   el.querySelectorAll('[data-tout]').forEach(b => b.onclick = () => { ch.lecons = b.dataset.tout === '1' ? Object.values(LEVELS[lv]).flatMap(m => m.themes.flatMap(t => t.ids)).filter(id => B[id]) : []; garderChoixEpreuves(); renderEpreuves(); });
   // le type, le trimestre et la durée changent l'en-tête de l'épreuve déjà tirée, sans nouveau tirage
-  el.querySelector('#epType').onchange = ev => { ch.type = ev.target.value; garderChoixEpreuves(); renderEpreuves(); };
+  el.querySelector('#epType').onchange = ev => { ch.type = ev.target.value;
+    // 4e : en composition, deux situations par défaut (une en histoire, une en géographie) ; une seule en devoir surveillé
+    if(lv === '4e'){ const avant = ch.situations; ch.situations = ch.type === 'compo' ? 2 : 1; if(avant !== ch.situations){ garderChoixEpreuves(); if(ep.epreuve) return tirerEpreuve(); return renderEpreuves(); } }
+    if(ch.type === 'blanc'){ ch.lecons = Object.values(LEVELS[lv]).flatMap(m => m.themes.flatMap(t => t.ids)).filter(id => B[id]); ch.duree = '2 h'; const avant = ch.situations; ch.situations = 2; garderChoixEpreuves(); if(ep.epreuve && avant !== 2) return tirerEpreuve(); }
+    garderChoixEpreuves(); renderEpreuves(); };
   el.querySelector('#epTrimestre').onchange = ev => { ch.trimestre = ev.target.value; garderChoixEpreuves(); renderEpreuves(); };
   // une ou deux situations change toute l'organisation de l'épreuve : nouveau tirage
   el.querySelector('#epSit').onchange = ev => { ch.situations = +ev.target.value; garderChoixEpreuves(); if(ep.epreuve) tirerEpreuve(); else renderEpreuves(); };
   el.querySelector('#epDuree').onchange = ev => { ch.duree = ev.target.value; garderChoixEpreuves(); renderEpreuves(); };
+  // barème et coefficient : changent la présentation de l'épreuve déjà tirée, sans nouveau tirage
+  el.querySelector('#epBareme').onchange = ev => { ch.bareme = ev.target.value; garderChoixEpreuves(); renderEpreuves(); };
+  el.querySelector('#epCoef').onchange = ev => { ch.coef = ev.target.value.trim(); garderChoixEpreuves(); renderEpreuves(); };
   el.querySelector('#epGenerer').onclick = tirerEpreuve;
   el.querySelectorAll('[data-re]').forEach(b => b.onclick = () => retirer(b.dataset.re));
   el.querySelectorAll('[data-word]').forEach(b => b.onclick = () => telechargerWord(b.dataset.word === 'Sujet' ? 'Sujet' : 'Corrigé'));
 }
+
+/* ---------- « Mes tirages » (tirages.js) : garder, rouvrir et ne pas répéter les épreuves tirées ---------- */
+const cleSitEp = (id, s) => 'S|' + id + '|' + String(s.texte || '').slice(0, 120);
+const cleCoursEp = q => 'C|' + String(q[0] || '').slice(0, 120);
+var TIRAGES_APPLI = {
+  app: 'hg', render: 'renderEpreuves', tirer: 'tirerEpreuve', retirer: 'retirer',
+  vue: () => document.getElementById('viewEpreuves'),
+  niveau: () => ep.level,
+  courant: () => {
+    const e = ep.epreuve && ep.epreuve.lv === ep.level ? ep.epreuve : null, lv = ep.level, ch = choixNiveau(lv);
+    return { e, lv, cfg: { type: ch.type, trimestre: ch.trimestre, duree: ch.duree, situations: ch.situations, bareme: ch.bareme, coef: ch.coef } };
+  },
+  ouvrir: t => { ep.level = t.lv; Object.assign(choixNiveau(t.lv), t.cfg); garderChoixEpreuves(); ep.epreuve = t.e; },
+  cles: e => (e.A || []).map(a => cleSitEp(a.id, a.s)).concat((e.C || []).map(cleCoursEp)),
+  filtrer: (deja, lv) => {
+    const B = BANQUES_EPREUVES[lv]; if(!B) return () => {};
+    const F = {};
+    Object.keys(B).forEach(id => { const L = B[id]; F[id] = Object.assign({}, L, {
+      sit: (L.sit || []).filter(s => !deja.has(cleSitEp(id, s))), cours: (L.cours || []).filter(q => !deja.has(cleCoursEp(q))) }); });
+    const D = DEUX_LECONS[lv] || [];
+    BANQUES_EPREUVES[lv] = F; DEUX_LECONS[lv] = D.filter(s => !deja.has(cleSitEp(s.lecons.join('+'), s)));
+    return () => { BANQUES_EPREUVES[lv] = B; DEUX_LECONS[lv] = D; };
+  },
+  manques: e => { const m = []; if((e.A || []).length < ((e.plan && e.plan.sit) || [1]).length) m.push('A'); if(Math.abs((e.C || []).reduce((s, q) => s + q[1], 0) - 6) > 1e-9) m.push('C'); return m; },
+  relier: () => {},
+  resume: t => { const c = t.cfg || {}, l = (t.e.lecons || []).map(id => id.toUpperCase());
+    return libelleType(c) + ' · leçon' + (l.length > 1 ? 's ' : ' ') + l.join(', '); },
+  nomParDefaut: c => courtType(c.cfg) + ' – ' + c.lv + ' – ' + new Date().toLocaleDateString('fr-FR'),
+  quoiEviter: 'les situations et les questions de cours',
+  classes: { principal: 'btn btn-primary', leger: 'btn btn-ghost', note: 'note', actions: 'actions' },
+  message: t => showToast(t)
+};

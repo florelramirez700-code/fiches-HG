@@ -1,5 +1,5 @@
 // Changer ce numéro à chaque mise à jour importante force le rechargement de tous les fichiers.
-const CACHE = 'fiches-hg-v52';
+const CACHE = 'fiches-hg-v55';
 const ASSETS = [
   './',
   './index.html',
@@ -11,11 +11,14 @@ const ASSETS = [
   './fiches-data-4e.js',
   './fiches-data-3e.js',
   './integrations.js',
+  './integrations-region.js',
   './epreuves-3e.js',
   './epreuves-4e.js',
   './epreuves-5e.js',
   './epreuves-6e.js',
+  './textes-region.js',
   './epreuves.js',
+  './tirages.js',
   './lib/docx.umd.js',
   './lib/html2canvas.min.js',
   './lib/jspdf.umd.min.js',

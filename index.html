@@ -184,10 +184,12 @@
 <script src="fiches-data-4e.js"></script>
 <script src="fiches-data-3e.js"></script>
 <script src="integrations.js"></script>
+<script src="integrations-region.js"></script>
 <script src="epreuves-6e.js"></script>
 <script src="epreuves-5e.js"></script>
 <script src="epreuves-4e.js"></script>
 <script src="epreuves-3e.js"></script>
+<script src="textes-region.js"></script>
 <script>
 /* ============ TOUTES LES FICHES (fusion des niveaux) ============ */
 const ALL_FICHES = Object.assign({}, FICHES_DATA, FICHES_DATA_5E, FICHES_DATA_4E, FICHES_DATA_3E);
@@ -272,6 +274,30 @@ let state = {
   settings: getSettings(),
 };
 
+/* ============ RÉGION DE L'ÉLÈVE (réglage « Région / DRE ») ============
+   Demande de l'enseignante (06/12/2026) : en 5e, la géographie commence par la région de l'élève ; les intégrations suivent
+   (« (a) Une par région ») : intégration 1 = la région de l'élève + la suivante dans l'ordre du programme (les Savanes,
+   ou la Kara pour un collège des Savanes), intégration 2 = les trois autres, dans l'ordre du programme.
+   DRE (direction régionale de l'éducation / des examens) : Grand-Lomé et Maritime → région Maritime ; Plateaux-Est et Plateaux-Ouest → Plateaux. */
+const DRE_LISTE = ['Grand-Lomé', 'Maritime', 'Plateaux-Est', 'Plateaux-Ouest', 'Centrale', 'Kara', 'Savanes'];
+const REGIONS_PROGRAMME = ['Savanes', 'Kara', 'Centrale', 'Plateaux', 'Maritime']; // ordre du programme (leçons 1-2, 3-4…)
+const LECONS_REGION = { Savanes: ['g5_1', 'g5_2'], Kara: ['g5_3', 'g5_4'], Centrale: ['g5_5', 'g5_6'], Plateaux: ['g5_7', 'g5_8'], Maritime: ['g5_9', 'g5_10'] };
+const dreDe = () => DRE_LISTE.includes(state.settings.dre) ? state.settings.dre : 'Grand-Lomé';
+const regionDe = dre => /Lomé|Maritime/.test(dre) ? 'Maritime' : /Plateaux/.test(dre) ? 'Plateaux' : dre;
+const regionEleve = () => regionDe(dreDe());
+function appliquerRegion(){
+  const r = regionEleve(), suivante = r === 'Savanes' ? 'Kara' : 'Savanes';
+  const autres = REGIONS_PROGRAMME.filter(x => x !== r && x !== suivante);
+  const th = LEVELS['5e'].geo.themes;
+  th[0].ids = LECONS_REGION[r].concat(LECONS_REGION[suivante]);
+  th[1].ids = [].concat(...autres.map(x => LECONS_REGION[x]));
+  // textes qui dépendent de la région (ethnies de « notre région », ville du collège, situations réservées) : textes-region.js
+  if(typeof appliquerTextesRegion === 'function') appliquerTextesRegion(dreDe());
+}
+appliquerRegion();
+// Intégration à afficher : celle de la région de l'élève si elle existe (integrations-region.js), sinon celle de integrations.js
+const integrationDe = id => (typeof INTEGRATIONS_REGION !== 'undefined' && INTEGRATIONS_REGION[regionEleve()] && INTEGRATIONS_REGION[regionEleve()][id]) || INTEGRATIONS[id];
+
 function esc(s){ return (s===undefined||s===null)?'':String(s); }
 function cloneFiche(id){ return JSON.parse(JSON.stringify(ALL_FICHES[id])); }
 function lessonDuree(id, f){
@@ -354,8 +380,8 @@ function renderProgram(){
       card.onclick = ()=> openFiche(id);
       el.appendChild(card);
     });
-    if(t.integration && INTEGRATIONS[t.integration]){
-      const intg = INTEGRATIONS[t.integration];
+    if(t.integration && integrationDe(t.integration)){
+      const intg = integrationDe(t.integration);
       const card = document.createElement('div'); card.className='lesson-card';
       card.style.background = 'var(--teal-soft)'; card.style.borderColor = 'var(--teal)';
       const totalMin = intg.deroulement.reduce((s,e)=>s+parseInt(e.duree),0);
@@ -490,7 +516,7 @@ function renderIntegrationOfficielle(el, id, intg){
 function renderIntegrationView(id){
   const el = document.getElementById('viewFiche');
   el.innerHTML = '';
-  const intg = INTEGRATIONS[id];
+  const intg = integrationDe(id);
   if(intg.situations && intg.situations.length && intg.situations[0].texte !== undefined){ renderIntegrationOfficielle(el, id, intg); return; }
 
   const header = document.createElement('div'); header.className='fiche-header';
@@ -1083,6 +1109,14 @@ function openSettings(){
     inputs[key]=inp;
     modal.appendChild(l); modal.appendChild(inp);
   });
+  // Région / DRE du collège : ordre des leçons de géographie 5e, intégrations et trimestres du générateur
+  const lDre = document.createElement('label'); lDre.textContent = 'Région du collège (DRE)';
+  const selDre = document.createElement('select'); selDre.style.cssText = 'width:100%;padding:8px;font:inherit;margin-bottom:4px';
+  selDre.innerHTML = DRE_LISTE.map(d => `<option value="${d}"${d === dreDe() ? ' selected' : ''}>DRE ${d}</option>`).join('');
+  const noteDre = document.createElement('div'); noteDre.style.cssText = 'font-size:.82em;color:#666;margin-bottom:8px';
+  noteDre.textContent = "En 5e, la géographie commence par la région de l'élève : l'ordre des leçons, les intégrations et les trimestres du générateur d'épreuves suivent ce choix.";
+  inputs.dre = selDre;
+  modal.appendChild(lDre); modal.appendChild(selDre); modal.appendChild(noteDre);
   const actions = document.createElement('div'); actions.className='modal-actions';
   const cancel = document.createElement('button'); cancel.className='btn btn-ghost'; cancel.textContent='Annuler';
   cancel.onclick = ()=> back.remove();
@@ -1090,6 +1124,8 @@ function openSettings(){
   save.onclick = ()=>{
     Object.keys(inputs).forEach(k=> state.settings[k]=inputs[k].value);
     setSettings(state.settings);
+    appliquerRegion();
+    if(state.tab === 'program') renderProgram();
     back.remove();
     if(document.getElementById('viewFiche').classList.contains('active')) renderFicheView();
     showToast('Réglages enregistrés ✓');
@@ -1113,5 +1149,6 @@ renderProgram();
 renderSaved();
 </script>
 <script src="epreuves.js"></script>
+<script src="tirages.js"></script>
 </body>
 </html>
